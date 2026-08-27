@@ -65,6 +65,66 @@ def _fmt_time(seconds: float) -> str:
     return f"{h:02d}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
 
 
+def _fmt_size(num_bytes: int) -> str:
+    value = float(num_bytes)
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if value < 1024 or unit == "TB":
+            return f"{value:.1f} {unit}" if unit != "B" else f"{int(value)} B"
+        value /= 1024
+    return f"{value:.1f} TB"
+
+
+def _confirm(question: str) -> bool:
+    """Ask a yes/no question. Anything but 'y' means no."""
+    if not sys.stdin.isatty():
+        print(f"{question} [y/N] (no terminal to ask on; pass --yes to proceed)")
+        return False
+    try:
+        return input(f"{question} [y/N] ").strip().lower() in {"y", "yes"}
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return False
+
+
+def _survey_folder(folder: str, recursive: bool, fps: float | None, force: bool):
+    """Walk the folder, printing progress, and return the resulting ScanPlan."""
+    def on_progress(done: int, total: int, name: str) -> None:
+        pct = round(done / total * 100) if total else 0
+        sys.stdout.write(f"\rsurvey: {pct:3d}%  {done}/{total} files  {name[:40]:<40}")
+        sys.stdout.flush()
+
+    try:
+        plan = indexer.survey_folder(
+            folder, recursive=recursive, fps=fps, force=force, on_progress=on_progress
+        )
+    except NotADirectoryError as exc:
+        print()
+        _die(str(exc))
+    print()
+    return plan
+
+
+def _print_scan_plan(plan) -> None:
+    """The estimate a user says yes or no to."""
+    print()
+    print("scan plan")
+    print(f"  folder          : {plan.folder}")
+    print(f"  collection      : {plan.collection}")
+    print(f"  videos found    : {plan.total_videos}")
+    print(f"  to index        : {plan.new_videos}")
+    print(f"  already indexed : {plan.skipped_videos} (skipped)")
+    if plan.unreadable_videos:
+        print(f"  unreadable      : {plan.unreadable_videos}")
+    print(f"  new footage     : {_fmt_time(plan.new_duration_s)} ({_fmt_size(plan.new_bytes)})")
+    print(f"  sampling        : {plan.fps:g} fps, keeping about {plan.keep_ratio:.0%} after dedup")
+    print(f"  frames to embed : about {plan.estimated_frames}")
+    print(f"  device          : {plan.device} (about {plan.embed_rate:g} frames/s)")
+    print(f"  estimated time  : about {_fmt_time(plan.estimated_seconds)}")
+    print(f"  survey took     : {plan.surveyed_s:.1f}s")
+    print("  the estimate is a rough guide, not a measurement")
+    print()
+
+
 def _poll_job(job_id: str, label: str) -> dict[str, Any]:
     """Block until a background job finishes, printing a one-line progress bar."""
     while True:
@@ -207,8 +267,23 @@ def unload_reranker(args: Any) -> None:
 # -- indexing --
 
 def scan(args: Any) -> None:
+    recursive = not args.no_recursive
+
+    # Survey first: a scan of a large folder is a long GPU job, so the folder
+    # is walked and estimated before anything is loaded, and the user decides
+    # whether that cost is worth paying.
+    plan = _survey_folder(args.folder, recursive, args.fps, args.force)
+    _print_scan_plan(plan)
+    if not plan.has_work:
+        print("nothing to index: every video in this folder is already up to date")
+        print(f"collection: {plan.collection}")
+        return
+    if not args.yes and not _confirm("Start the scan?"):
+        print("cancelled")
+        return
+
     try:
-        job = indexer.start_scan(args.folder, recursive=not args.no_recursive, fps=args.fps, force=args.force)
+        job = indexer.start_scan(args.folder, recursive=recursive, fps=args.fps, force=args.force)
     except (NotADirectoryError, RuntimeError) as exc:
         _die(str(exc))
     print(f"scanning '{args.folder}' -> collection '{job.collection}' (job {job.job_id})")

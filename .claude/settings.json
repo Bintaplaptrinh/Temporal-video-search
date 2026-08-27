@@ -1,0 +1,39 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(ls:*)",
+      "Bash(cat:*)",
+      "Bash(head:*)",
+      "Bash(tail:*)",
+      "Bash(sed -n:*)",
+      "Bash(grep:*)",
+      "Bash(rg:*)",
+      "Bash(find:*)",
+      "Bash(wc:*)",
+      "Bash(python main.py status:*)",
+      "Bash(python main.py collections:*)",
+      "Bash(python main.py videos:*)",
+      "Bash(python main.py scan-status:*)",
+      "Bash(python main.py link:*)",
+      "Bash(python main.py aic-status:*)",
+      "Read(//home/tuanphat/Projects/temporal-video-search/**)"
+    ],
+    "ask": [
+      "Bash(pip install:*)",
+      "Bash(python main.py scan:*)",
+      "Bash(python main.py aic-import:*)",
+      "Bash(python main.py transcribe:*)",
+      "Bash(git commit:*)"
+    ],
+    "deny": [
+      "Bash(rm -rf:*)",
+      "Bash(git push:*)",
+      "Bash(python main.py delete:*)",
+      "Read(//home/tuanphat/Projects/temporal-video-search/Temporal-video-search/.env)"
+    ]
+  }
+}

@@ -91,6 +91,21 @@ class SearchConfig:
     max_frames_per_video: int = field(default_factory=lambda: _env_int("MAX_FRAMES", 6000))
     thumbnail_width: int = field(default_factory=lambda: _env_int("THUMB_WIDTH", 320))
 
+    # -- scan estimate --
+    # Used only by the pre-scan survey, to tell the user what a scan is about
+    # to cost before it starts. Rough by design: a survey may not load a model
+    # or decode a frame, or it would cost as much as the scan it is estimating.
+    #: share of sampled frames expected to survive dedup. Measured around 0.8
+    #: on mixed footage; a corpus of static talking heads keeps far fewer.
+    scan_keep_ratio: float = field(default_factory=lambda: _env_float("SCAN_KEEP_RATIO", 0.8))
+    #: seconds of video walked per wall-clock second. Sampling grabs every
+    #: frame but decodes only the wanted ones, so this is much faster than
+    #: playback and scales with duration rather than with kept frames.
+    scan_decode_rate: float = field(default_factory=lambda: _env_float("SCAN_DECODE_RATE", 60.0))
+    #: frames embedded per second, per device class
+    scan_embed_rate_gpu: float = field(default_factory=lambda: _env_float("SCAN_EMBED_RATE_GPU", 40.0))
+    scan_embed_rate_cpu: float = field(default_factory=lambda: _env_float("SCAN_EMBED_RATE_CPU", 5.0))
+
     # -- vector index --
     #: "auto" builds HNSW once a collection is large enough to need it, "hnsw"
     #: and "flat" force one or the other. Flat is exact but linear: at 177k

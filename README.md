@@ -57,7 +57,8 @@ cp .env.sample .env
 # — needed for query rewriting and for VQA/TRAKE's vision-model calls.
 # KIS still works without a key: pass --no-llm to skip rewriting.
 
-# Index a folder of videos
+# Index a folder of videos. The scan first surveys the folder, prints an
+# estimate of what it is about to do, and waits for a y/n answer.
 python main.py scan --folder /path/to/videos
 
 # See what came out of it
@@ -83,7 +84,7 @@ optimize          rebuild a collection's vector index as HNSW
 delete            delete a collection's index (source videos are untouched)
 rerank-unload     drop the local reranker, free its VRAM
 
-scan              scan a folder of videos and build a search index
+scan              survey a folder, show the estimate, then build a search index
 scan-status       check progress of a scan / import / transcription job
 scan-cancel       cancel a running job
 transcribe        add the speech track of an indexed collection
@@ -97,6 +98,47 @@ link              print the source file path of one video
 ```
 
 Run `python main.py <command> --help` for a command's full option list.
+
+### Scanning
+
+`scan` does not start embedding straight away. It first walks the folder and
+probes each file's container metadata, printing a progress line as it goes,
+then prints what the scan would cost and asks for confirmation:
+
+```
+survey: 100%  240/240 files  interview_042.mp4
+
+scan plan
+  folder          : /path/to/videos
+  collection      : videos-3f9a1c2b7de4
+  videos found    : 240
+  to index        : 31
+  already indexed : 209 (skipped)
+  new footage     : 02:41:20 (18.4 GB)
+  sampling        : 1 fps, keeping about 80% after dedup
+  frames to embed : about 7744
+  device          : cuda (about 40 frames/s)
+  estimated time  : about 00:04:31
+  survey took     : 6.2s
+  the estimate is a rough guide, not a measurement
+
+Start the scan? [y/N]
+```
+
+Answer `y` to run it, anything else to stop before any model is loaded. The
+survey only reads container metadata, so it costs seconds even on a corpus
+that would take hours to index. When every video in the folder is already up
+to date the scan says so and exits without asking.
+
+The estimate multiplies new footage by the sampling rate, allows for the
+frames dedup will drop, and divides by a per-device throughput figure. All
+of those are configurable (`TVS_SCAN_KEEP_RATIO`, `TVS_SCAN_DECODE_RATE`,
+`TVS_SCAN_EMBED_RATE_GPU`, `TVS_SCAN_EMBED_RATE_CPU`); if the numbers on your
+machine come out consistently wrong, retune those rather than reading the
+estimate as a measurement.
+
+Pass `--yes` to skip the question in a script or a cron job. Without a
+terminal to ask on, `scan` stops instead of starting unless `--yes` is given.
 
 ### Searching
 
@@ -271,6 +313,9 @@ Every setting is overridable with an environment variable, prefixed `TVS_`
 |---|---|---|
 | `TVS_EMBED_MODEL` | `google/siglip2-base-patch16-224` | embedding checkpoint |
 | `TVS_FPS` | `1.0` | frame sampling rate |
+| `TVS_SCAN_KEEP_RATIO` | `0.8` | share of sampled frames the estimate expects to survive dedup |
+| `TVS_SCAN_DECODE_RATE` | `60.0` | seconds of video walked per wall second, for the estimate |
+| `TVS_SCAN_EMBED_RATE_GPU` / `_CPU` | `40.0` / `5.0` | frames embedded per second, for the estimate |
 | `TVS_DEDUP` | `0.985` | drop frames this similar to the last kept one |
 | `TVS_RECALL` | `800` | frames retrieved per query variant |
 | `TVS_ANN` | `auto` | `auto` \| `hnsw` \| `flat` — vector index policy |

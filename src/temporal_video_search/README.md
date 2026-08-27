@@ -10,7 +10,7 @@ the optional `api.py`, which is a FastAPI wrapper around the same functions).
 | `store.py` | `FrameIndex` - one collection's FAISS vectors + SQLite metadata (videos, frames, transcripts, object detections). |
 | `frames.py` | Video discovery, frame sampling (`sample_frames`), single-frame extraction, thumbnailing. |
 | `embedder.py` | SigLIP 2 / CLIP text-image embedder, cached per checkpoint (`embedder_for`). |
-| `indexer.py` | Folder scanning: walk, sample, embed, write to `FrameIndex`. Background job registry (`ScanJob`) shared with `aic.py`. |
+| `indexer.py` | Folder scanning: walk, sample, embed, write to `FrameIndex`. `survey_folder` estimates a scan (`ScanPlan`) before it runs. Background job registry (`ScanJob`) shared with `aic.py`. |
 | `aic.py` | Import the pre-computed AIC-25 corpus (shipped CLIP vectors, keyframes, detections) as a normal collection. |
 | `audio.py` | "Add sound source": ffmpeg extraction + PhoWhisper transcription, windowed by segment. |
 | `query.py` | Query rewriting: LLM-based paraphrase/step splitting, with a non-LLM fallback. |

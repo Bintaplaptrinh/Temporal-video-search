@@ -122,6 +122,153 @@ def active_job() -> ScanJob | None:
     return None
 
 
+@dataclass
+class ScanPlan:
+    """What a scan is about to do, worked out before any model is loaded.
+
+    A scan of a large folder is a long, GPU-bound job, and the two things a
+    user wants to know before committing to it are how much of the folder is
+    actually new and roughly how long it will take. Both can be answered from
+    container metadata alone, so the survey walks the folder and probes each
+    file  -  no decoding, no embedding  -  and the caller can then ask for
+    confirmation.
+    """
+
+    folder: str
+    collection: str
+    recursive: bool
+    fps: float
+    force: bool
+    total_videos: int = 0
+    new_videos: int = 0
+    skipped_videos: int = 0
+    unreadable_videos: int = 0
+    new_duration_s: float = 0.0
+    total_duration_s: float = 0.0
+    new_bytes: int = 0
+    estimated_frames: int = 0
+    estimated_seconds: float = 0.0
+    device: str = "cpu"
+    embed_rate: float = 0.0
+    decode_rate: float = 0.0
+    keep_ratio: float = 0.0
+    surveyed_s: float = 0.0
+
+    @property
+    def has_work(self) -> bool:
+        return self.new_videos > 0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "folder": self.folder,
+            "collection": self.collection,
+            "recursive": self.recursive,
+            "fps": self.fps,
+            "force": self.force,
+            "total_videos": self.total_videos,
+            "new_videos": self.new_videos,
+            "skipped_videos": self.skipped_videos,
+            "unreadable_videos": self.unreadable_videos,
+            "new_duration_s": round(self.new_duration_s, 1),
+            "total_duration_s": round(self.total_duration_s, 1),
+            "new_bytes": self.new_bytes,
+            "estimated_frames": self.estimated_frames,
+            "estimated_seconds": round(self.estimated_seconds, 1),
+            "device": self.device,
+            "embed_rate": self.embed_rate,
+            "decode_rate": self.decode_rate,
+            "keep_ratio": self.keep_ratio,
+            "surveyed_s": round(self.surveyed_s, 1),
+        }
+
+
+def survey_folder(
+    folder: str | Path,
+    recursive: bool = True,
+    fps: float | None = None,
+    force: bool = False,
+    on_progress: Callable[[int, int, str], None] | None = None,
+) -> ScanPlan:
+    """Walk ``folder`` and estimate the scan it would take, without running it.
+
+    ``on_progress`` is called as ``(done, total, current_name)`` after every
+    file, so a caller can print a progress line while the folder is walked.
+    """
+    from temporal_video_search.store import collection_exists
+
+    cfg = get_config()
+    root = Path(folder).expanduser().resolve()
+    if not root.is_dir():
+        raise NotADirectoryError(f"Not a folder: {root}")
+    fps = fps or cfg.fps
+    collection = collection_id(root)
+
+    started = time.time()
+    videos = frame_utils.find_videos(root, recursive=recursive)
+
+    existing: dict[str, dict[str, Any]] = {}
+    if not force and collection_exists(collection):
+        index = open_collection(collection)
+        try:
+            existing = {v["video_id"]: v for v in index.videos()}
+        finally:
+            index.close()
+
+    plan = ScanPlan(
+        folder=str(root),
+        collection=collection,
+        recursive=recursive,
+        fps=fps,
+        force=force,
+        total_videos=len(videos),
+        keep_ratio=cfg.scan_keep_ratio,
+        decode_rate=max(cfg.scan_decode_rate, 1e-3),
+    )
+
+    device = get_embedder().device
+    plan.device = device
+    plan.embed_rate = max(
+        cfg.scan_embed_rate_gpu if device.startswith("cuda") else cfg.scan_embed_rate_cpu, 1e-3
+    )
+
+    if on_progress:
+        on_progress(0, plan.total_videos, "")
+
+    for done, path in enumerate(videos, start=1):
+        try:
+            info = frame_utils.probe(path)
+        except Exception:
+            plan.unreadable_videos += 1
+            if on_progress:
+                on_progress(done, plan.total_videos, path.name)
+            continue
+
+        plan.total_duration_s += info.duration
+        prior = existing.get(video_id_for(root, path))
+        unchanged = (
+            prior is not None
+            and abs(float(prior["mtime"]) - info.mtime) < 1e-6
+            and int(prior["size_bytes"]) == info.size_bytes
+            and int(prior["row_count"]) > 0
+        )
+        if unchanged:
+            plan.skipped_videos += 1
+        else:
+            plan.new_videos += 1
+            plan.new_duration_s += info.duration
+            plan.new_bytes += info.size_bytes
+            sampled = min(info.duration * fps, float(cfg.max_frames_per_video))
+            plan.estimated_frames += int(round(sampled * cfg.scan_keep_ratio))
+        if on_progress:
+            on_progress(done, plan.total_videos, path.name)
+
+    plan.estimated_seconds = (
+        plan.new_duration_s / plan.decode_rate + plan.estimated_frames / plan.embed_rate
+    )
+    plan.surveyed_s = time.time() - started
+    return plan
+
+
 def index_folder(
     folder: str | Path,
     recursive: bool = True,

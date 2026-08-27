@@ -63,6 +63,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--fps", type=float, default=None, help="frame sampling rate (default: config)")
     p.add_argument("--force", action="store_true", help="re-index videos even if unchanged")
     p.add_argument("--background", action="store_true", help="return immediately instead of waiting")
+    p.add_argument("--yes", action="store_true", help="skip the estimate's confirmation prompt")
 
     p = add("scan-status", "check progress of a scan / import / transcription job", commands.scan_status)
     p.add_argument("job_id")
