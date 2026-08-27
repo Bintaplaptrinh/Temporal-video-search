@@ -1,0 +1,24 @@
+# Temporal Video Search
+#   pip install -r requirements.txt
+
+torch>=2.2
+transformers>=4.45        # SigLIP 2 / CLIP image and text encoders
+faiss-cpu>=1.8             # swap for faiss-gpu on CUDA machines
+numpy>=1.26
+opencv-python>=4.9         # frame sampling and single-frame extraction
+Pillow>=10.0
+requests>=2.31             # NVIDIA NIM chat completions
+soundfile>=0.12            # reads the extracted WAV for windowed transcription
+python-dotenv>=1.0         # loads .env into the process environment
+
+# "transcribe" also needs the ffmpeg/ffprobe binaries on PATH
+# (Debian/Ubuntu: apt install ffmpeg). Speech runs on
+# vinai/PhoWhisper-base via transformers.
+
+# Only needed when TVS_PROVIDER=local (offline Qwen2-VL 2B):
+# accelerate>=0.30
+# qwen-vl-utils>=0.0.8
+
+# Only needed to run the optional FastAPI server (src/temporal_video_search/api.py):
+# fastapi>=0.110
+# uvicorn>=0.29

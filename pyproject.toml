@@ -1,0 +1,9 @@
+[project]
+name = "temporal-video-search"
+version = "0.1.0"
+description = "Terminal tool for searching a video collection: Known-Item Search, Visual Question Answering and Temporal Retrieval and Alignment of Key Events."
+readme = "README.md"
+requires-python = ">=3.10"
+
+[tool.setuptools.packages.find]
+where = ["src"]
